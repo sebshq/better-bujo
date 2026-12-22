@@ -66,6 +66,7 @@ const BULLET_TYPES: { id: string; name: string; marker: string | null }[] = [
 	{ id: 'task', name: 'Task', marker: ' ' },
 	{ id: 'task-in-progress', name: 'Task in progress', marker: '/' },
 	{ id: 'done', name: 'Done', marker: 'x' },
+	{ id: 'done-crossed-out', name: 'Done, crossed out', marker: 'X' },
 	{ id: 'cancelled', name: 'Cancelled', marker: '-' },
 	{ id: 'migrated', name: 'Migrated', marker: '>' },
 	{ id: 'future', name: 'Future log', marker: '<' },
@@ -131,16 +132,21 @@ const emotionExtension = ViewPlugin.fromClass(EmotionView, {
 	decorations: (value) => value.decorations,
 });
 
-// ---- Cancelled tasks: `- [-] …` ----
-// The strike is a background on a span around the text, so it covers only the
+// ---- Crossed-out tasks: `- [-] …`, `- [X] …`, and `- [x] …` when the setting is on ----
+// Each is wrapped by its marker, and styles.css decides which are struck, so the
+// setting applies at once. The strike is a background on a span around the text, so it covers only the
 // words and repeats on wrapped lines.
 
-// Group 1: up to `[-] `, blockquote `>` prefixes allowed. Group 2: the text.
-const CANCELLED_LINE = /^((?:\s*>)*\s*(?:[-*+]|\d+[.)])\s+\[-\]\s+)(.*?)\s*$/;
+// Group 1: up to `[-] `, blockquote `>` prefixes allowed. Group 2: the marker. Group 3: the text.
+const CLOSED_LINE = /^((?:\s*>)*\s*(?:[-*+]|\d+[.)])\s+\[([-xX])\]\s+)(.*?)\s*$/;
 
-const cancelledText = Decoration.mark({ class: 'bb-cancelled-text' });
+const CLOSED_CLASS: Record<string, string> = {
+	'-': 'bb-cancelled-text',
+	x: 'bb-done-text',
+	X: 'bb-crossed-text',
+};
 
-class CancelledView implements PluginValue {
+class ClosedView implements PluginValue {
 	decorations: DecorationSet;
 
 	constructor(view: EditorView) {
@@ -160,13 +166,13 @@ class CancelledView implements PluginValue {
 			let pos = from;
 			while (pos <= to) {
 				const line = view.state.doc.lineAt(pos);
-				const match = CANCELLED_LINE.exec(line.text);
-				const text = match?.[2] ?? '';
+				const match = CLOSED_LINE.exec(line.text);
+				const text = match?.[3] ?? '';
 				// No strike while the line is being edited.
 				const editing = ranges.some((r) => r.from <= line.to && r.to >= line.from);
 				if (match && text && !editing) {
 					const start = line.from + (match[1] ?? '').length;
-					builder.add(start, start + text.length, cancelledText);
+					builder.add(start, start + text.length, Decoration.mark({ class: CLOSED_CLASS[match[2] ?? ''] }));
 				}
 				pos = line.to + 1;
 			}
@@ -177,15 +183,15 @@ class CancelledView implements PluginValue {
 
 // Highest precedence so this mark wraps bold/link marks instead of being split
 // by them into broken strokes.
-const cancelledExtension = Prec.highest(
-	ViewPlugin.fromClass(CancelledView, { decorations: (value) => value.decorations })
+const closedExtension = Prec.highest(
+	ViewPlugin.fromClass(ClosedView, { decorations: (value) => value.decorations })
 );
 
 // Reading mode: wrap the item's own text, up to any nested list, in a span
 // trimmed so the stroke starts and ends on the words.
-function wrapCancelledText(li: HTMLElement): void {
+function wrapClosedText(li: HTMLElement, cls: string): void {
 	const host = li.querySelector<HTMLElement>(':scope > p') ?? li;
-	if (host.querySelector(':scope > .bb-cancelled-text')) {
+	if (host.querySelector(`:scope > .${cls}`)) {
 		return;
 	}
 	const run: ChildNode[] = [];
@@ -230,7 +236,7 @@ function wrapCancelledText(li: HTMLElement): void {
 		return;
 	}
 	const span = host.ownerDocument.createElement('span');
-	span.className = 'bb-cancelled-text';
+	span.className = cls;
 	host.insertBefore(span, first);
 	span.append(...run);
 }
@@ -424,8 +430,11 @@ export default class BetterBujoPlugin extends Plugin {
 				cycleTask
 			);
 
-			for (const li of Array.from(el.querySelectorAll<HTMLElement>('li[data-task="-"]'))) {
-				wrapCancelledText(li);
+			for (const li of Array.from(el.querySelectorAll<HTMLElement>('li[data-task]'))) {
+				const cls = CLOSED_CLASS[li.dataset.task ?? ''];
+				if (cls) {
+					wrapClosedText(li, cls);
+				}
 			}
 
 			for (const p of Array.from(el.querySelectorAll('p'))) {
@@ -480,7 +489,7 @@ export default class BetterBujoPlugin extends Plugin {
 		// Live Preview / Source mode equivalents.
 		this.registerEditorExtension([
 			emotionExtension,
-			cancelledExtension,
+			closedExtension,
 			makeClockExtension(() => this.settings.timeEventStyle),
 		]);
 
@@ -539,7 +548,7 @@ export default class BetterBujoPlugin extends Plugin {
 		doc.body.style.setProperty('--bb-grid-spacing', `${this.settings.gridSpacing}px`);
 		// The SVG needs a concrete color; a probe inherits the theme's variables.
 		const probe = doc.body.createDiv();
-		probe.style.setProperty('color', 'var(--bb-strike-color)');
+		probe.setCssStyles({ color: 'var(--bb-strike-color)' });
 		const color = doc.defaultView?.getComputedStyle(probe).color || 'gray';
 		probe.remove();
 		doc.body.style.setProperty('--bb-strike', strikeImage(color));
@@ -628,8 +637,8 @@ class BetterBujoSettingTab extends PluginSettingTab {
 		containerEl.empty();
 
 		new Setting(containerEl)
-			.setName('Strike through completed tasks')
-			.setDesc('Draw a line through the text of completed tasks.')
+			.setName('Cross out all completed tasks')
+			.setDesc('Draw a line through every completed task. When off, only tasks marked with a capital [X] are crossed out.')
 			.addToggle((toggle) =>
 				toggle
 					.setValue(this.plugin.settings.strikeDoneTasks)

@@ -5,8 +5,9 @@
  *
  *     - [ ]   open task        → •      (small dot; click cycles → / → x → · )
  *     - [/]   task in progress → /      (the ✗'s first stroke; part of the cycle)
- *     - [x]   done             → ✗      (two pen-strokes; optional strike
- *                                        via the bb-strike-done body class)
+ *     - [x]   done             → ✗      (two pen-strokes; text struck through
+ *                                        only with the bb-strike-done body class)
+ *     - [X]   done, crossed out→ ✗      (the same, text always struck through)
  *     - [>]   migrated (month) → >
  *     - [<]   future log       → <
  *     - [o]   event            → ○      (click cycles o → p → O → o)
@@ -208,21 +209,14 @@
 }
 
 /* Done tasks read like any other line: undo Obsidian's native fade and
-   strikethrough. The strike comes back when the user enables it in settings
-   (the plugin then adds bb-strike-done next to better-bujo on <body>). */
+   strikethrough. The hand-drawn strike below takes its place, for [X] or, with
+   bb-strike-done next to better-bujo on <body>, for all of them. */
 .better-bujo .markdown-rendered ul > li.task-list-item[data-task="x"],
 .better-bujo .markdown-rendered ul > li.task-list-item[data-task="X"],
 .better-bujo .markdown-source-view.mod-cm6 .HyperMD-task-line[data-task="x"],
 .better-bujo .markdown-source-view.mod-cm6 .HyperMD-task-line[data-task="X"] {
 	text-decoration: none;
 	color: inherit;
-}
-
-.better-bujo.bb-strike-done .markdown-rendered ul > li.task-list-item[data-task="x"],
-.better-bujo.bb-strike-done .markdown-rendered ul > li.task-list-item[data-task="X"],
-.better-bujo.bb-strike-done .markdown-source-view.mod-cm6 .HyperMD-task-line[data-task="x"],
-.better-bujo.bb-strike-done .markdown-source-view.mod-cm6 .HyperMD-task-line[data-task="X"] {
-	text-decoration: line-through;
 }
 
 .better-bujo li[data-task=">"] > input.task-list-item-checkbox::after,
@@ -316,10 +310,12 @@
 	color: var(--bb-cancelled-color);
 }
 
-/* Strike over the text only. A background image, since a filter would warp
+/* Strike over the text only: cancelled, done with a capital [X], and every done
+   task when the setting is on. A background image, since a filter would warp
    the text; built in JS because a data-URI SVG can't use currentColor.
    `clone` repeats it on each wrapped line. */
-.better-bujo .bb-cancelled-text {
+.better-bujo :is(.bb-cancelled-text, .bb-crossed-text),
+.better-bujo.bb-strike-done .bb-done-text {
 	background-image: var(--bb-strike);
 	background-repeat: no-repeat;
 	background-size: 100% 0.6em;
