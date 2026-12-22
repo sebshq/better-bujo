@@ -310,6 +310,11 @@
 	color: var(--bb-cancelled-color);
 }
 
+/* Items nested under a cancelled task keep their own color. */
+.better-bujo .markdown-rendered li[data-task="-"] > :is(ul, ol) {
+	color: var(--text-normal);
+}
+
 /* Strike over the text only: cancelled, done with a capital [X], and every done
    task when the setting is on. A background image, since a filter would warp
    the text; built in JS because a data-URI SVG can't use currentColor.
@@ -324,13 +329,16 @@
 	box-decoration-break: clone;
 }
 
-/* The same stroke across the marker, overhanging it slightly. */
+/* The same stroke across the marker, overhanging it slightly and running on to
+   the text, where the text's own stroke takes over. It's mirrored, so it
+   crosses the dot and rises to the height the text's stroke starts at. */
 .better-bujo li[data-task="-"] > input.task-list-item-checkbox::before,
 .better-bujo li[data-task="-"] > p > input.task-list-item-checkbox::before,
 .better-bujo .HyperMD-task-line[data-task="-"] input.task-list-item-checkbox::before {
 	content: "";
 	position: absolute;
-	inset: 0 -15%;
+	inset-block: 0;
+	inset-inline: -15% calc(var(--checkbox-size) * -0.5 - 1px);
 	margin: 0;
 	width: auto;
 	height: auto;
@@ -339,7 +347,8 @@
 	background-image: var(--bb-strike);
 	background-repeat: no-repeat;
 	background-size: 100% calc(var(--checkbox-size) * 0.6);
-	background-position: 0 55%;
+	background-position: 0 calc(55% - var(--checkbox-size) * 0.1);
+	transform: scaleY(-1);
 	pointer-events: none;
 }
 

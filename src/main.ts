@@ -339,6 +339,8 @@ type TimeEventStyle = 'default' | 'ampm' | 'circle';
 
 interface BetterBujoSettings {
 	strikeDoneTasks: boolean;
+	cancelledColor: 'muted' | 'text' | 'custom';
+	cancelledCustomColor: string;
 	dottedGrid: boolean;
 	gridSpacing: number;
 	timeEventStyle: TimeEventStyle;
@@ -346,6 +348,8 @@ interface BetterBujoSettings {
 
 const DEFAULT_SETTINGS: BetterBujoSettings = {
 	strikeDoneTasks: false,
+	cancelledColor: 'muted',
+	cancelledCustomColor: '#888888',
 	dottedGrid: false,
 	gridSpacing: 20,
 	timeEventStyle: 'default',
@@ -522,6 +526,7 @@ export default class BetterBujoPlugin extends Plugin {
 			doc.body.classList.remove('better-bujo', 'bb-strike-done', 'bb-dotted-grid');
 			doc.body.style.removeProperty('--bb-grid-spacing');
 			doc.body.style.removeProperty('--bb-strike');
+			doc.body.style.removeProperty('--bb-cancelled-color');
 		}
 		this.styledDocs.clear();
 	}
@@ -546,6 +551,16 @@ export default class BetterBujoPlugin extends Plugin {
 		doc.body.classList.toggle('bb-strike-done', this.settings.strikeDoneTasks);
 		doc.body.classList.toggle('bb-dotted-grid', this.settings.dottedGrid);
 		doc.body.style.setProperty('--bb-grid-spacing', `${this.settings.gridSpacing}px`);
+		// Muted is the stylesheet's own value, left there so a CSS snippet can still change it.
+		const { cancelledColor, cancelledCustomColor } = this.settings;
+		if (cancelledColor === 'muted') {
+			doc.body.style.removeProperty('--bb-cancelled-color');
+		} else {
+			doc.body.style.setProperty(
+				'--bb-cancelled-color',
+				cancelledColor === 'text' ? 'var(--text-normal)' : cancelledCustomColor
+			);
+		}
 		// The SVG needs a concrete color; a probe inherits the theme's variables.
 		const probe = doc.body.createDiv();
 		probe.setCssStyles({ color: 'var(--bb-strike-color)' });
@@ -651,6 +666,33 @@ class BetterBujoSettingTab extends PluginSettingTab {
 						await this.plugin.saveSettings();
 					})
 			);
+
+		new Setting(containerEl)
+			.setName('Cancelled task color')
+			.setDesc('The color of a cancelled task and its bullet.')
+			.addDropdown((drop) =>
+				drop
+					.addOption('muted', 'Muted')
+					.addOption('text', 'Same as other text')
+					.addOption('custom', 'Custom')
+					.setValue(this.plugin.settings.cancelledColor)
+					.onChange(async (value) => {
+						this.plugin.settings.cancelledColor = value as BetterBujoSettings['cancelledColor'];
+						await this.plugin.saveSettings();
+						custom.settingEl.toggle(value === 'custom');
+					})
+			);
+		const custom = new Setting(containerEl)
+			.setName('Custom color')
+			.addColorPicker((picker) =>
+				picker
+					.setValue(this.plugin.settings.cancelledCustomColor)
+					.onChange(async (value) => {
+						this.plugin.settings.cancelledCustomColor = value;
+						await this.plugin.saveSettings();
+					})
+			);
+		custom.settingEl.toggle(this.plugin.settings.cancelledColor === 'custom');
 
 		new Setting(containerEl)
 			.setName('Dotted grid')

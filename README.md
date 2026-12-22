@@ -28,7 +28,7 @@ At the beginning of a line:
 
 ## How it works
 
-A regular `-` dash triggers a list, just as normal. A markdown task turns into a `•` bullet. Click it to complete the task. Use a capital `[X]` to cross out a completed task as well, or turn on **Cross out all completed tasks** in the settings. A migrated task looks like `>`, and a task sent to the future log looks like `<`. Events look like a small circle. Click it to complete the circle.
+A regular `-` dash triggers a list, just as normal. A markdown task turns into a `•` bullet. Click it to complete the task. Use a capital `[X]` to cross out a completed task as well, or turn on **Cross out all completed tasks** in the settings. **Cancelled task color** keeps a cancelled task muted, matches it to your other text, or uses a color you pick. A migrated task looks like `>`, and a task sent to the future log looks like `<`. Events look like a small circle. Click it to complete the circle.
 
 ## Known Limitations
 
