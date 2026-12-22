@@ -12,7 +12,7 @@
  *     - [o]   event            → ○      (click cycles o → p → O → o)
  *     - [p]   event in progress→ ◐      (half-filled ring; part of the o/p/O cycle)
  *     - [O]   event done       → ●      (same size as ○; click cycles back)
- *     - [-]   cancelled        → •, marker and whole line struck through, faint
+ *     - [-]   cancelled        → •, marker and text muted, lightly struck through
  *     - …     plain list item  → –      (en dash, not a bullet)
  *     - [9:30 AM] …  time event → configurable: dash/AM-PM/circle
  *     ~ …     emotion/thought  → styled line (the `~` glyph stays as typed)
@@ -32,6 +32,9 @@
 	--bb-marker-color: var(--text-muted);
 	--bb-event-color: var(--text-accent);
 	--bb-done-color: var(--text-faint);
+	/* Cancelled text stays readable; a lighter strike keeps the two from merging. */
+	--bb-cancelled-color: var(--text-muted);
+	--bb-strike-color: var(--text-faint);
 	/* Marker column geometry in Live Preview, expressed in checkbox-size units
 	   so it is independent of font sizes: lead = space before the marker box,
 	   gap = space between marker box and text. Values match Obsidian's default
@@ -304,41 +307,50 @@
 	content: "~";
 }
 
-/* Cancelled tasks: the whole line is struck through and faint, like crossing
-   out an irrelevant task on paper. Mirrors Obsidian's native done styling,
-   which targets these same elements. The marker's ::after is absolutely
-   positioned, so the line's text-decoration doesn't propagate into it — the
-   strike across the full item is drawn via ::before instead, so the same
-   hand-drawn filter can be applied. */
+/* Cancelled tasks: the marker and the text are muted and struck through, like
+   crossing out an irrelevant task on paper. Mirrors Obsidian's native done
+   styling, which targets these same elements. */
 .better-bujo .markdown-rendered li[data-task="-"],
 .better-bujo .markdown-source-view.mod-cm6 .HyperMD-task-line[data-task="-"] {
 	text-decoration: none;
-	color: var(--bb-done-color);
-	position: relative;
+	color: var(--bb-cancelled-color);
 }
 
-/* Hand-drawn strikethrough: a thin bar absolutely centred on the line, warped
-   by the same rough filter as every other glyph. `rotate(-0.6deg)` gives a
-   barely-perceptible descending tilt, the way a hand-ruled line would. */
-.better-bujo .markdown-rendered li[data-task="-"]::before,
-.better-bujo .markdown-source-view.mod-cm6 .HyperMD-task-line[data-task="-"]::before {
+/* Strike over the text only. A background image, since a filter would warp
+   the text; built in JS because a data-URI SVG can't use currentColor.
+   `clone` repeats it on each wrapped line. */
+.better-bujo .bb-cancelled-text {
+	background-image: var(--bb-strike);
+	background-repeat: no-repeat;
+	background-size: 100% 0.6em;
+	background-position: 0 55%;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+}
+
+/* The same stroke across the marker, overhanging it slightly. */
+.better-bujo li[data-task="-"] > input.task-list-item-checkbox::before,
+.better-bujo li[data-task="-"] > p > input.task-list-item-checkbox::before,
+.better-bujo .HyperMD-task-line[data-task="-"] input.task-list-item-checkbox::before {
 	content: "";
 	position: absolute;
-	left: 0;
-	right: 0;
-	top: 50%;
-	height: max(2px, 0.09em);
-	transform: translateY(-50%) rotate(-0.6deg);
-	background-color: currentColor;
-	filter: var(--bb-rough);
+	inset: 0 -15%;
+	margin: 0;
+	width: auto;
+	height: auto;
+	border: none;
+	background-color: transparent;
+	background-image: var(--bb-strike);
+	background-repeat: no-repeat;
+	background-size: 100% calc(var(--checkbox-size) * 0.6);
+	background-position: 0 55%;
 	pointer-events: none;
-	z-index: 1;
 }
 
 .better-bujo li[data-task="-"] > input.task-list-item-checkbox::after,
 .better-bujo li[data-task="-"] > p > input.task-list-item-checkbox::after,
 .better-bujo .HyperMD-task-line[data-task="-"] input.task-list-item-checkbox::after {
-	color: var(--bb-done-color);
+	color: var(--bb-cancelled-color);
 }
 
 /* Non-standard markers (>, <, ~, -) are not a checkbox state, so clicking

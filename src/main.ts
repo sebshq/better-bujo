@@ -1,7 +1,7 @@
 
 
 import { App, Editor, MarkdownView, Menu, Plugin, PluginSettingTab, Setting } from 'obsidian';
-import { RangeSetBuilder, StateEffect } from '@codemirror/state';
+import { Prec, RangeSetBuilder, StateEffect } from '@codemirror/state';
 import {
 	Decoration,
 	DecorationSet,
@@ -130,6 +130,120 @@ class EmotionView implements PluginValue {
 const emotionExtension = ViewPlugin.fromClass(EmotionView, {
 	decorations: (value) => value.decorations,
 });
+
+// ---- Cancelled tasks: `- [-] …` ----
+// The strike is a background on a span around the text, so it covers only the
+// words and repeats on wrapped lines.
+
+// Group 1: up to `[-] `, blockquote `>` prefixes allowed. Group 2: the text.
+const CANCELLED_LINE = /^((?:\s*>)*\s*(?:[-*+]|\d+[.)])\s+\[-\]\s+)(.*?)\s*$/;
+
+const cancelledText = Decoration.mark({ class: 'bb-cancelled-text' });
+
+class CancelledView implements PluginValue {
+	decorations: DecorationSet;
+
+	constructor(view: EditorView) {
+		this.decorations = this.build(view);
+	}
+
+	update(update: ViewUpdate): void {
+		if (update.docChanged || update.viewportChanged || update.selectionSet) {
+			this.decorations = this.build(update.view);
+		}
+	}
+
+	private build(view: EditorView): DecorationSet {
+		const builder = new RangeSetBuilder<Decoration>();
+		const { ranges } = view.state.selection;
+		for (const { from, to } of view.visibleRanges) {
+			let pos = from;
+			while (pos <= to) {
+				const line = view.state.doc.lineAt(pos);
+				const match = CANCELLED_LINE.exec(line.text);
+				const text = match?.[2] ?? '';
+				// No strike while the line is being edited.
+				const editing = ranges.some((r) => r.from <= line.to && r.to >= line.from);
+				if (match && text && !editing) {
+					const start = line.from + (match[1] ?? '').length;
+					builder.add(start, start + text.length, cancelledText);
+				}
+				pos = line.to + 1;
+			}
+		}
+		return builder.finish();
+	}
+}
+
+// Highest precedence so this mark wraps bold/link marks instead of being split
+// by them into broken strokes.
+const cancelledExtension = Prec.highest(
+	ViewPlugin.fromClass(CancelledView, { decorations: (value) => value.decorations })
+);
+
+// Reading mode: wrap the item's own text, up to any nested list, in a span
+// trimmed so the stroke starts and ends on the words.
+function wrapCancelledText(li: HTMLElement): void {
+	const host = li.querySelector<HTMLElement>(':scope > p') ?? li;
+	if (host.querySelector(':scope > .bb-cancelled-text')) {
+		return;
+	}
+	const run: ChildNode[] = [];
+	for (const node of Array.from(host.childNodes)) {
+		if (node.nodeType === Node.ELEMENT_NODE) {
+			const el = node as Element;
+			if (el.matches('ul, ol, p, div, blockquote')) {
+				break;
+			}
+			if (el.matches('input, .list-collapse-indicator, .list-bullet')) {
+				continue;
+			}
+		}
+		run.push(node);
+	}
+	while (run[0]?.nodeType === Node.TEXT_NODE) {
+		const node = run[0] as Text;
+		const lead = node.data.length - node.data.trimStart().length;
+		if (lead === node.data.length) {
+			run.shift();
+		} else {
+			if (lead > 0) {
+				run[0] = node.splitText(lead);
+			}
+			break;
+		}
+	}
+	while (run[run.length - 1]?.nodeType === Node.TEXT_NODE) {
+		const node = run[run.length - 1] as Text;
+		const kept = node.data.trimEnd().length;
+		if (kept === 0) {
+			run.pop();
+		} else {
+			if (kept < node.data.length) {
+				node.splitText(kept);
+			}
+			break;
+		}
+	}
+	const first = run[0];
+	if (!first) {
+		return;
+	}
+	const span = host.ownerDocument.createElement('span');
+	span.className = 'bb-cancelled-text';
+	host.insertBefore(span, first);
+	span.append(...run);
+}
+
+// A tapered, slightly wavering pen stroke, stretched to the text's width and
+// translucent so the words read through it.
+function strikeImage(color: string): string {
+	const svg =
+		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 10" preserveAspectRatio="none">' +
+		`<path fill="${color}" fill-opacity="0.8" d="M0 4.6C12 3.9 30 4.2 48 4.7S80 5.1 100 5.5` +
+		'L100 6.9C82 7.3 64 7 48 7.1S14 6.6 0 6.2Z"/></svg>';
+	return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
 
 // ---- Time-based events: `- [9:30 AM] …` ----
 
@@ -262,6 +376,14 @@ export default class BetterBujoPlugin extends Plugin {
 				this.styleDoc(win.doc);
 			})
 		);
+		// Rebuild the strike in the new theme's color.
+		this.registerEvent(
+			this.app.workspace.on('css-change', () => {
+				for (const doc of this.styledDocs) {
+					this.styleDoc(doc);
+				}
+			})
+		);
 
 		// Reading mode: tag `~ ` paragraphs so styles.css can style them, and
 		// move the `~` into a marker span so it can sit in the marker column.
@@ -301,6 +423,10 @@ export default class BetterBujoPlugin extends Plugin {
 				TASK_MARKER,
 				cycleTask
 			);
+
+			for (const li of Array.from(el.querySelectorAll<HTMLElement>('li[data-task="-"]'))) {
+				wrapCancelledText(li);
+			}
 
 			for (const p of Array.from(el.querySelectorAll('p'))) {
 				const first = p.firstChild;
@@ -352,7 +478,11 @@ export default class BetterBujoPlugin extends Plugin {
 		});
 
 		// Live Preview / Source mode equivalents.
-		this.registerEditorExtension([emotionExtension, makeClockExtension(() => this.settings.timeEventStyle)]);
+		this.registerEditorExtension([
+			emotionExtension,
+			cancelledExtension,
+			makeClockExtension(() => this.settings.timeEventStyle),
+		]);
 
 		// A command per bullet type (so each can take a hotkey) plus a
 		// right-click submenu — both rewrite the selected line(s) to that type.
@@ -382,6 +512,7 @@ export default class BetterBujoPlugin extends Plugin {
 		for (const doc of this.styledDocs) {
 			doc.body.classList.remove('better-bujo', 'bb-strike-done', 'bb-dotted-grid');
 			doc.body.style.removeProperty('--bb-grid-spacing');
+			doc.body.style.removeProperty('--bb-strike');
 		}
 		this.styledDocs.clear();
 	}
@@ -406,6 +537,12 @@ export default class BetterBujoPlugin extends Plugin {
 		doc.body.classList.toggle('bb-strike-done', this.settings.strikeDoneTasks);
 		doc.body.classList.toggle('bb-dotted-grid', this.settings.dottedGrid);
 		doc.body.style.setProperty('--bb-grid-spacing', `${this.settings.gridSpacing}px`);
+		// The SVG needs a concrete color; a probe inherits the theme's variables.
+		const probe = doc.body.createDiv();
+		probe.style.setProperty('color', 'var(--bb-strike-color)');
+		const color = doc.defaultView?.getComputedStyle(probe).color || 'gray';
+		probe.remove();
+		doc.body.style.setProperty('--bb-strike', strikeImage(color));
 		if (!this.styledDocs.has(doc)) {
 			this.styledDocs.add(doc);
 			// Capture phase, so this runs before Obsidian's own checkbox
