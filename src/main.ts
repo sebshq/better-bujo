@@ -526,7 +526,8 @@ export default class BetterBujoPlugin extends Plugin {
 			doc.body.classList.remove('better-bujo', 'bb-strike-done', 'bb-dotted-grid');
 			doc.body.style.removeProperty('--bb-grid-spacing');
 			doc.body.style.removeProperty('--bb-strike');
-			doc.body.style.removeProperty('--bb-cancelled-color');
+			doc.body.style.removeProperty('--bb-cancelled-strike');
+			doc.body.style.removeProperty('--bb-cancelled-strike-color');
 		}
 		this.styledDocs.clear();
 	}
@@ -554,19 +555,21 @@ export default class BetterBujoPlugin extends Plugin {
 		// Muted is the stylesheet's own value, left there so a CSS snippet can still change it.
 		const { cancelledColor, cancelledCustomColor } = this.settings;
 		if (cancelledColor === 'muted') {
-			doc.body.style.removeProperty('--bb-cancelled-color');
+			doc.body.style.removeProperty('--bb-cancelled-strike-color');
 		} else {
 			doc.body.style.setProperty(
-				'--bb-cancelled-color',
+				'--bb-cancelled-strike-color',
 				cancelledColor === 'text' ? 'var(--text-normal)' : cancelledCustomColor
 			);
 		}
 		// The SVG needs a concrete color; a probe inherits the theme's variables.
 		const probe = doc.body.createDiv();
-		probe.setCssStyles({ color: 'var(--bb-strike-color)' });
-		const color = doc.defaultView?.getComputedStyle(probe).color || 'gray';
+		for (const name of ['--bb-strike', '--bb-cancelled-strike']) {
+			probe.setCssStyles({ color: `var(${name}-color)` });
+			const color = doc.defaultView?.getComputedStyle(probe).color || 'gray';
+			doc.body.style.setProperty(name, strikeImage(color));
+		}
 		probe.remove();
-		doc.body.style.setProperty('--bb-strike', strikeImage(color));
 		if (!this.styledDocs.has(doc)) {
 			this.styledDocs.add(doc);
 			// Capture phase, so this runs before Obsidian's own checkbox
@@ -668,8 +671,8 @@ class BetterBujoSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName('Cancelled task color')
-			.setDesc('The color of a cancelled task and its bullet.')
+			.setName('Strikethrough color')
+			.setDesc('The color of the line through a cancelled task.')
 			.addDropdown((drop) =>
 				drop
 					.addOption('muted', 'Muted')
