@@ -36,7 +36,6 @@
 	/* Cancelled text stays readable; a lighter strike keeps the two from merging. */
 	--bb-cancelled-color: var(--text-muted);
 	--bb-strike-color: var(--text-faint);
-	--bb-cancelled-strike-color: var(--bb-strike-color);
 	/* Marker column geometry in Live Preview, expressed in checkbox-size units
 	   so it is independent of font sizes: lead = space before the marker box,
 	   gap = space between marker box and text. Values match Obsidian's default
@@ -330,10 +329,6 @@
 	box-decoration-break: clone;
 }
 
-.better-bujo .bb-cancelled-text {
-	background-image: var(--bb-cancelled-strike);
-}
-
 /* The same stroke across the marker, overhanging it slightly and running on to
    the text, where the text's own stroke takes over. It's mirrored, so it
    crosses the dot and rises to the height the text's stroke starts at. */
@@ -349,7 +344,7 @@
 	height: auto;
 	border: none;
 	background-color: transparent;
-	background-image: var(--bb-cancelled-strike);
+	background-image: var(--bb-strike);
 	background-repeat: no-repeat;
 	background-size: 100% calc(var(--checkbox-size) * 0.6);
 	background-position: 0 calc(55% - var(--checkbox-size) * 0.1);
