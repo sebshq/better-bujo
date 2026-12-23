@@ -243,10 +243,10 @@ function wrapClosedText(li: HTMLElement, cls: string): void {
 
 // A tapered, slightly wavering pen stroke, stretched to the text's width and
 // translucent so the words read through it.
-function strikeImage(color: string): string {
+function strikeImage(color: string, opacity: number): string {
 	const svg =
 		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 10" preserveAspectRatio="none">' +
-		`<path fill="${color}" fill-opacity="0.8" d="M0 4.6C12 3.9 30 4.2 48 4.7S80 5.1 100 5.5` +
+		`<path fill="${color}" fill-opacity="${opacity}" d="M0 4.6C12 3.9 30 4.2 48 4.7S80 5.1 100 5.5` +
 		'L100 6.9C82 7.3 64 7 48 7.1S14 6.6 0 6.2Z"/></svg>';
 	return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
@@ -526,8 +526,7 @@ export default class BetterBujoPlugin extends Plugin {
 			doc.body.classList.remove('better-bujo', 'bb-strike-done', 'bb-dotted-grid');
 			doc.body.style.removeProperty('--bb-grid-spacing');
 			doc.body.style.removeProperty('--bb-strike');
-			doc.body.style.removeProperty('--bb-cancelled-strike');
-			doc.body.style.removeProperty('--bb-cancelled-strike-color');
+			doc.body.style.removeProperty('--bb-strike-color');
 		}
 		this.styledDocs.clear();
 	}
@@ -555,21 +554,20 @@ export default class BetterBujoPlugin extends Plugin {
 		// Muted is the stylesheet's own value, left there so a CSS snippet can still change it.
 		const { cancelledColor, cancelledCustomColor } = this.settings;
 		if (cancelledColor === 'muted') {
-			doc.body.style.removeProperty('--bb-cancelled-strike-color');
+			doc.body.style.removeProperty('--bb-strike-color');
 		} else {
 			doc.body.style.setProperty(
-				'--bb-cancelled-strike-color',
+				'--bb-strike-color',
 				cancelledColor === 'text' ? 'var(--text-normal)' : cancelledCustomColor
 			);
 		}
 		// The SVG needs a concrete color; a probe inherits the theme's variables.
 		const probe = doc.body.createDiv();
-		for (const name of ['--bb-strike', '--bb-cancelled-strike']) {
-			probe.setCssStyles({ color: `var(${name}-color)` });
-			const color = doc.defaultView?.getComputedStyle(probe).color || 'gray';
-			doc.body.style.setProperty(name, strikeImage(color));
-		}
+		probe.setCssStyles({ color: 'var(--bb-strike-color)' });
+		const color = doc.defaultView?.getComputedStyle(probe).color || 'gray';
 		probe.remove();
+		// The muted line is softened further; a chosen color is drawn as picked.
+		doc.body.style.setProperty('--bb-strike', strikeImage(color, cancelledColor === 'muted' ? 0.8 : 1));
 		if (!this.styledDocs.has(doc)) {
 			this.styledDocs.add(doc);
 			// Capture phase, so this runs before Obsidian's own checkbox
@@ -672,7 +670,7 @@ class BetterBujoSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Strikethrough color')
-			.setDesc('The color of the line through a cancelled task.')
+			.setDesc('The color of the line through a cancelled or crossed-out task.')
 			.addDropdown((drop) =>
 				drop
 					.addOption('muted', 'Muted')
